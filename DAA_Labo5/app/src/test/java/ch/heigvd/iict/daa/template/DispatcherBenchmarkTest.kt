@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -43,6 +44,8 @@ class DispatcherBenchmarkTest {
         assertNull(repository.readFromCache(42))
     }
 
+    // Dépend du réseau et du serveur distant : à lancer manuellement, pas dans la suite de tests standard
+    @Ignore("Benchmark réseau manuel (question 3.3)")
     @Test
     fun benchmarkDownloadDispatchers() = runBlocking {
         val imageCount = 48

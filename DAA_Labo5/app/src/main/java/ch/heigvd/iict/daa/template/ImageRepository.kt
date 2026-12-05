@@ -1,5 +1,6 @@
 package ch.heigvd.iict.daa.template
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
@@ -68,6 +69,12 @@ class ImageRepository(
                 return@withContext null
             }
 
+            // Refuse les réponses trop volumineuses (annoncées ou réelles) pour éviter un OutOfMemoryError
+            if (connection.contentLength > MAX_IMAGE_BYTES) {
+                Log.w(TAG, "Image $imageId trop volumineuse (${connection.contentLength} octets)")
+                return@withContext null
+            }
+
             ensureActive()
             val output = ByteArrayOutputStream()
             connection.inputStream.use { input ->
@@ -75,6 +82,10 @@ class ImageRepository(
                 var bytesRead: Int
                 while (input.read(buffer).also { bytesRead = it } != -1) {
                     ensureActive()
+                    if (output.size() + bytesRead > MAX_IMAGE_BYTES) {
+                        Log.w(TAG, "Image $imageId dépasse la taille maximale autorisée")
+                        return@withContext null
+                    }
                     output.write(buffer, 0, bytesRead)
                 }
             }
@@ -114,7 +125,25 @@ class ImageRepository(
 
     suspend fun decodeImage(bytes: ByteArray): Bitmap? = withContext(Dispatchers.Default) {
         ensureActive()
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        // Lecture des dimensions seules, puis sous-échantillonnage pour ne pas décoder
+        // en pleine résolution une image affichée en vignette (protège aussi des "decompression bombs")
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        if (options.outWidth <= 0 || options.outHeight <= 0) {
+            return@withContext null
+        }
+
+        var sampleSize = 1
+        while (options.outWidth / (sampleSize * 2) >= MAX_DECODE_DIMENSION_PX &&
+            options.outHeight / (sampleSize * 2) >= MAX_DECODE_DIMENSION_PX
+        ) {
+            sampleSize *= 2
+        }
+        options.inJustDecodeBounds = false
+        options.inSampleSize = sampleSize
+
+        ensureActive()
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
         ensureActive()
         bitmap
     }
@@ -124,6 +153,12 @@ class ImageRepository(
         private const val BASE_URL = "https://daa.iict.ch/images"
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 10_000
+        private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
+        private const val MAX_DECODE_DIMENSION_PX = 512
+        private const val CACHE_SUBDIR = "images"
         val CACHE_VALIDITY_MS: Long = TimeUnit.MINUTES.toMillis(5)
+
+        /** Sous-répertoire du cache réservé aux images, seul répertoire vidé par [CleanCacheWorker]. */
+        fun imageCacheDir(context: Context): File = File(context.cacheDir, CACHE_SUBDIR)
     }
 }

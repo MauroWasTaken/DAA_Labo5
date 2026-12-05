@@ -15,7 +15,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import androidx.work.workDataOf
 import ch.heigvd.iict.daa.template.databinding.ActivityMainBinding
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.filterNotNull
@@ -54,7 +53,7 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        val imageRepository = ImageRepository(cacheDir)
+        val imageRepository = ImageRepository(ImageRepository.imageCacheDir(this))
         galleryAdapter = GalleryAdapter(lifecycleScope, imageRepository)
 
         binding.recyclerView.apply {
@@ -86,13 +85,11 @@ class MainActivity : AppCompatActivity() {
      * sans dupliquer la tâche si elle est déjà planifiée ([ExistingPeriodicWorkPolicy.KEEP]).
      */
     private fun schedulePeriodicCacheCleanup() {
-        val inputData = workDataOf(CleanCacheWorker.KEY_CACHE_DIR to cacheDir.absolutePath)
         val periodicWorkRequest = PeriodicWorkRequestBuilder<CleanCacheWorker>(
             PERIODIC_CLEANUP_MINUTES,
             TimeUnit.MINUTES,
         )
             .setInitialDelay(PERIODIC_CLEANUP_MINUTES, TimeUnit.MINUTES)
-            .setInputData(inputData)
             .build()
 
         WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork(
@@ -110,10 +107,7 @@ class MainActivity : AppCompatActivity() {
         manualCleanupObserverJob?.cancel()
         galleryAdapter.cancelAllJobs()
 
-        val inputData = workDataOf(CleanCacheWorker.KEY_CACHE_DIR to cacheDir.absolutePath)
-        val oneTimeRequest = OneTimeWorkRequestBuilder<CleanCacheWorker>()
-            .setInputData(inputData)
-            .build()
+        val oneTimeRequest = OneTimeWorkRequestBuilder<CleanCacheWorker>().build()
 
         val workManager = WorkManager.getInstance(applicationContext)
         workManager.enqueueUniqueWork(

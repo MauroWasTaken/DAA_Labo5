@@ -6,11 +6,11 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
- * [CoroutineWorker] chargé de supprimer tous les fichiers présents dans le répertoire de cache
- * dont le chemin est transmis en paramètre via [inputData].
+ * [CoroutineWorker] chargé de supprimer tous les fichiers présents dans le répertoire
+ * de cache des images ([ImageRepository.imageCacheDir]). Le répertoire est calculé par le
+ * Worker lui-même plutôt que reçu en paramètre, afin qu'il ne puisse vider aucun autre dossier.
  *
  * @author Mermoud Yann
  * @author Gorgerat Julien
@@ -22,13 +22,7 @@ class CleanCacheWorker(
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val cachePath = inputData.getString(KEY_CACHE_DIR)
-        if (cachePath.isNullOrBlank()) {
-            Log.e(TAG, "Chemin du cache manquant dans inputData")
-            return@withContext Result.failure()
-        }
-
-        val cacheDirectory = File(cachePath)
+        val cacheDirectory = ImageRepository.imageCacheDir(applicationContext)
         if (!cacheDirectory.exists() || !cacheDirectory.isDirectory) {
             return@withContext Result.success()
         }
@@ -45,6 +39,5 @@ class CleanCacheWorker(
 
     companion object {
         private const val TAG = "CleanCacheWorker"
-        const val KEY_CACHE_DIR = "key_cache_dir"
     }
 }
